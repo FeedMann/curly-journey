@@ -1,0 +1,78 @@
+EngineHost.cpp is doing too much: input, loading, spawning, inspector, HUD and frame setup.
+A refactor seems to be unfinished. There are if (false) blocks, empty K and H key handlers, and help text for features that may not work.
+Some functions exist with no caller, like OperateDisplay, so "it's in the code" doesn't mean "it works in the game".
+The build file is long, with a lot of hand-kept dependency and test lists. That's how your link error could slip in.
+
+
+Folders are split by job, so it's easy to find things.
+Entities come from data files, so many new props need no C++.
+The UI has a simple drawing API (Painter) with examples to copy.
+Comments often explain why, and NOT CONNECTED notes say plainly what's missing.
+
+
+
+
+example
+
+
+
+A TV (mostly data)
+
+content/entities/tv.edef, where the model and material names are placeholders for your own:
+
+label = TV
+model = models/tv.vbmod
+video_display = true
+channel1 = materials/tv_video
+initial_video_channel = 1
+video_audio = true
+video_audio_range = 320
+
+To spawn it with N, add it to testSpawn() in EngineHost.cpp:
+
+cpp
+static constexpr const char* kClasses[] = {"npc_walker", "npc_mimic", "tv"};
+spawnFromShell(kClasses[testSpawnCount_++ % 3]);
+
+Changing channels with E needs extra work. ent::OperateDisplay exists, but I found nothing that calls it.
+
+A HUD: a health bar for the NPC you're aiming at
+
+New file, src/ui/widgets/HealthBar.h:
+
+cpp
+#pragma once
+#include <algorithm>
+#include "ui/Painter.h"
+
+namespace runtime {
+class HealthBar {
+public:
+  const ui::UiDrawList& Build(float cur, float max, const ui::TextMeasure& measure, int w, int h) {
+    list_.Clear();
+    ui::Painter p(list_, measure, ui::ViewportFor(w, h), ui::Font::Menu);
+    const float frac = max > 0 ? std::clamp(cur / max, 0.0f, 1.0f) : 0.0f;
+    const float y = p.View().h - 48.0f;
+    p.DrawRect(24, y, 220, 18, {0.05f, 0.05f, 0.05f, 0.8f});
+    p.DrawRect(24, y, 220 * frac, 18, {0.85f, 0.2f, 0.2f, 1.0f});
+    return list_;
+  }
+private:
+  ui::UiDrawList list_;
+};
+}
+
+In EngineHost.cpp, include it, add runtime::HealthBar healthBar_; next to notice_, then put this after the notice block:
+
+cpp
+if (isPlaying() && inspectorTarget_.Valid())
+    for (const health::Health& hp : session_.healthTable.Items())
+        if (hp.entity == inspectorTarget_) {
+            const ui::UiDrawList& bar = healthBar_.Build(float(hp.current), float(hp.maximum),
+                                                         render::UiMeasure(w, h), w, h);
+            graph.add({"game.health", 0, runtime::Globals::identity(screenInput.time),
+                       [&bar](runtime::PassCtx& pc) { render::DrawUi(pc.ctx, pc.w, pc.h, bar); }});
+            break;
+        }
+
+I haven't compiled any of this. The bar only appears if the targeted NPC has a health entry.

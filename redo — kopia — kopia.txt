@@ -1,0 +1,30 @@
+2. MenuScreen.h, next to deploy:
+
+cpp
+std::function<void(const std::string&)> playMap;
+
+3. MenuScreen.cpp, another action branch:
+
+cpp
+} else if (spec.action == "play_map") {
+  w.activate = [this, map = std::string(spec.actionArg)] { if (playMap) playMap(map); };
+}
+
+4. app/MenuPlugin.h, then the override in MenuPluginImpl.h:
+
+cpp
+virtual void setPlayMap(std::function<void(const std::string&)> fn) = 0;
+cpp
+void setPlayMap(std::function<void(const std::string&)> fn) override { screen_->playMap = std::move(fn); }
+
+5. EngineHost.cpp: add a member std::string pendingMap_ = kDefaultMap;, then:
+
+cpp
+if (menu_) menu_->setDeploy([this] { pendingMap_ = kDefaultMap; host_.EnterConnecting(); });
+if (menu_) menu_->setPlayMap([this](const std::string& m) { pendingMap_ = m; host_.EnterConnecting(); });
+
+In connectScreen_->connect, change loadMap(kDefaultMap) to loadMap(pendingMap_).
+
+This goes through the same connect screen as Deploy. I haven't compiled it.
+
+For your own look, start by editing the CSV rows and text. For a completely different menu, write a new Screen behind the same MenuPlugin interface, and the engine won't need to know the difference.
